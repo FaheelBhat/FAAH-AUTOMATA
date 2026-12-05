@@ -6,6 +6,7 @@ Clearly separates:
      is skipped unless Accessibility permission is granted).
 """
 
+import sys
 import time
 import threading
 import unittest
@@ -241,6 +242,7 @@ class TestSimulatedSystemTyping(unittest.TestCase):
         self.assertEqual(tracker.get_last_target()["name"], "Cursor")
 
 
+@unittest.skipUnless(sys.platform == "darwin", "macOS-only integration tests")
 class TestRealMacOSIntegration(unittest.TestCase):
     """Real macOS OS-level checks (non-destructive)."""
 

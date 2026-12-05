@@ -14,15 +14,9 @@ import socket
 import threading
 from flask import Flask, request, jsonify, render_template_string, send_from_directory
 import qrcode
-import pyautogui
-import pyperclip
 from typing_controller import TypingController
 import permission_manager
 import focus_manager
-
-# Disable PyAutoGUI fail-safe crash on corner hover for smoother typing experience
-pyautogui.FAILSAFE = True
-pyautogui.PAUSE = 0.0
 
 app = Flask(__name__, static_folder='assets')
 
