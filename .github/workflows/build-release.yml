@@ -129,26 +129,28 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          $iss = @"
-          [Setup]
+          python -c "
+          iss = '''[Setup]
           AppName=Faah Automata
           AppVersion=${{ github.ref_name }}
-          DefaultDirName={autopf}\Faah Automata
+          DefaultDirName={autopf}\\Faah Automata
           DefaultGroupName=Faah Automata
           OutputDir=dist
           OutputBaseFilename=Faah-Automata-Setup
           Compression=lzma
           SolidCompression=yes
-          SetupIconFile=assets\icon.ico
+          SetupIconFile=assets\\icon.ico
 
           [Files]
-          Source: "dist\Faah-Automata.exe"; DestDir: "{app}"; Flags: ignoreversion
+          Source: \"dist\\Faah-Automata.exe\"; DestDir: \"{app}\"; Flags: ignoreversion
 
           [Icons]
-          Name: "{group}\Faah Automata"; Filename: "{app}\Faah-Automata.exe"
-          Name: "{autodesktop}\Faah Automata"; Filename: "{app}\Faah-Automata.exe"
-          "@
-          Set-Content -Path "installer.iss" -Value $iss
+          Name: \"{group}\\Faah Automata\"; Filename: \"{app}\\Faah-Automata.exe\"
+          Name: \"{autodesktop}\\Faah Automata\"; Filename: \"{app}\\Faah-Automata.exe\"
+          '''
+          import textwrap
+          open('installer.iss', 'w').write(textwrap.dedent(iss).lstrip())
+          "
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "installer.iss"
 
       - name: Upload Windows Artifacts
