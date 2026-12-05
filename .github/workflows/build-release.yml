@@ -129,7 +129,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Faah-Automata-Windows
-          path: dist/Faah-Automata-Windows.zip
+          path: |
+            dist/Faah-Automata.exe
+            dist/Faah-Automata-Windows.zip
 
   release:
     name: Create GitHub Release
@@ -156,6 +158,7 @@ jobs:
           files: |
             artifacts/Faah-Automata-macOS/Faah-Automata-macOS.zip
             artifacts/Faah-Automata-macOS/Faah-Automata-macOS.dmg
+            artifacts/Faah-Automata-Windows/Faah-Automata.exe
             artifacts/Faah-Automata-Windows/Faah-Automata-Windows.zip
             artifacts/SHA256SUMS.txt
           draft: false
