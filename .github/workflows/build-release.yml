@@ -74,19 +74,19 @@ jobs:
             --collect-all "PIL" \
             app.py
 
-      - name: Package macOS ZIP & DMG
+      - name: Package macOS DMG & ZIP
         run: |
           cd dist
+          hdiutil create -volname "Faah Automata" -srcfolder "Faah Automata.app" -ov -format UDZO "Faah-Automata.dmg"
           zip -r "Faah-Automata-macOS.zip" "Faah Automata.app"
-          hdiutil create -volname "Faah Automata" -srcfolder "Faah Automata.app" -ov -format UDZO "Faah-Automata-macOS.dmg"
 
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Faah-Automata-macOS
           path: |
+            dist/Faah-Automata.dmg
             dist/Faah-Automata-macOS.zip
-            dist/Faah-Automata-macOS.dmg
 
   build-windows:
     name: Build Windows EXE
@@ -125,11 +125,38 @@ jobs:
             app.py
           Compress-Archive -Path "dist\Faah-Automata.exe" -DestinationPath "dist\Faah-Automata-Windows.zip"
 
+      - name: Build Windows Installer (Faah-Automata-Setup.exe)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iss = @"
+          [Setup]
+          AppName=Faah Automata
+          AppVersion=${{ github.ref_name }}
+          DefaultDirName={autopf}\Faah Automata
+          DefaultGroupName=Faah Automata
+          OutputDir=dist
+          OutputBaseFilename=Faah-Automata-Setup
+          Compression=lzma
+          SolidCompression=yes
+          SetupIconFile=assets\icon.ico
+
+          [Files]
+          Source: "dist\Faah-Automata.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+          [Icons]
+          Name: "{group}\Faah Automata"; Filename: "{app}\Faah-Automata.exe"
+          Name: "{autodesktop}\Faah Automata"; Filename: "{app}\Faah-Automata.exe"
+          "@
+          Set-Content -Path "installer.iss" -Value $iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "installer.iss"
+
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Faah-Automata-Windows
           path: |
+            dist/Faah-Automata-Setup.exe
             dist/Faah-Automata.exe
             dist/Faah-Automata-Windows.zip
 
@@ -156,9 +183,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           files: |
-            artifacts/Faah-Automata-macOS/Faah-Automata-macOS.zip
-            artifacts/Faah-Automata-macOS/Faah-Automata-macOS.dmg
+            artifacts/Faah-Automata-macOS/Faah-Automata.dmg
+            artifacts/Faah-Automata-Windows/Faah-Automata-Setup.exe
             artifacts/Faah-Automata-Windows/Faah-Automata.exe
+            artifacts/Faah-Automata-macOS/Faah-Automata-macOS.zip
             artifacts/Faah-Automata-Windows/Faah-Automata-Windows.zip
             artifacts/SHA256SUMS.txt
           draft: false
