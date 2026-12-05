@@ -1,4 +1,5 @@
 """Utility functions for Phone Keyboard to PC"""
+from dataclasses import dataclass
 import socket
 import qrcode
 from PIL import Image, ImageTk
@@ -42,3 +43,28 @@ def qr_code_to_photoimage(url):
         print(f"QR code error: {e}")
         return None
 
+
+
+
+
+import asyncio
+import hashlib
+import json
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from functools import wraps
+from typing import Any, AsyncGenerator, Callable, TypeVar
+
+T = TypeVar("T")
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s"
+)
+
+@dataclass
+class AIResponse:
+    content: str
+    confidence: float
+   

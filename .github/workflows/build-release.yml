@@ -1,0 +1,163 @@
+name: Build and Release Faah Automata
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Run Automated Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Syntax check
+        run: |
+          python -m py_compile app.py main.py gui.py server.py text_handler.py hotkey_manager.py utils.py permission_manager.py focus_manager.py system_input.py typing_controller.py
+
+      - name: Run unit tests
+        run: |
+          python -m unittest discover -s tests -v
+
+  build-macos:
+    name: Build macOS App & DMG
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ApplicationServices pyinstaller
+
+      - name: Build Faah Automata.app
+        run: |
+          pyinstaller --noconfirm --onedir --windowed --name "Faah Automata" \
+            --icon "assets/icon.icns" \
+            --add-data "assets:assets" \
+            --hidden-import "typing_controller" \
+            --hidden-import "system_input" \
+            --hidden-import "focus_manager" \
+            --hidden-import "permission_manager" \
+            --hidden-import "Quartz" \
+            --hidden-import "AppKit" \
+            --hidden-import "ApplicationServices" \
+            --collect-all "pyautogui" \
+            --collect-all "pynput" \
+            --collect-all "qrcode" \
+            --collect-all "PIL" \
+            app.py
+
+      - name: Package macOS ZIP & DMG
+        run: |
+          cd dist
+          zip -r "Faah-Automata-macOS.zip" "Faah Automata.app"
+          hdiutil create -volname "Faah Automata" -srcfolder "Faah Automata.app" -ov -format UDZO "Faah-Automata-macOS.dmg"
+
+      - name: Upload macOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Faah-Automata-macOS
+          path: |
+            dist/Faah-Automata-macOS.zip
+            dist/Faah-Automata-macOS.dmg
+
+  build-windows:
+    name: Build Windows EXE
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build Faah-Automata.exe
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --onefile --console --name "Faah-Automata" `
+            --icon "assets/icon.ico" `
+            --add-data "assets;assets" `
+            --hidden-import "typing_controller" `
+            --hidden-import "system_input" `
+            --hidden-import "focus_manager" `
+            --hidden-import "permission_manager" `
+            --collect-all "pyautogui" `
+            --collect-all "pynput" `
+            --collect-all "qrcode" `
+            --collect-all "PIL" `
+            app.py
+          Compress-Archive -Path "dist\Faah-Automata.exe" -DestinationPath "dist\Faah-Automata-Windows.zip"
+
+      - name: Upload Windows Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Faah-Automata-Windows
+          path: dist/Faah-Automata-Windows.zip
+
+  release:
+    name: Create GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd artifacts
+          sha256sum Faah-Automata-macOS/* Faah-Automata-Windows/* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          files: |
+            artifacts/Faah-Automata-macOS/Faah-Automata-macOS.zip
+            artifacts/Faah-Automata-macOS/Faah-Automata-macOS.dmg
+            artifacts/Faah-Automata-Windows/Faah-Automata-Windows.zip
+            artifacts/SHA256SUMS.txt
+          draft: false
+          prerelease: false
+          generate_release_notes: true

@@ -1,34 +1,19 @@
 """Text processing and typing functionality for Phone Keyboard to PC"""
 import time
 import random
-import subprocess
 import pyperclip
 from pynput.keyboard import Key, Controller as KeyboardController
+import permission_manager
+import focus_manager
+import system_input
 
 
 def bring_chrome_to_front():
     """
-    Executes AppleScript to find an active application named 'Google Chrome'
-    and brings it directly to the front so typing lands inside the active tab.
+    Deprecated: Kept only for backwards compatibility if explicitly called.
+    System-wide typing now preserves the currently focused application.
     """
-    applescript = '''tell application "System Events"
-    set isRunning to (exists (processes where name is "Google Chrome"))
-end tell
-if isRunning then
-    tell application "Google Chrome" to activate
-    return "activated"
-else
-    return "not_running"
-end if'''
-    try:
-        res = subprocess.run(['osascript', '-e', applescript], capture_output=True, text=True, check=False)
-        if res.stdout.strip() == "activated":
-            # 1-second safety pause right after bringing Chrome to front
-            time.sleep(1.0)
-            return True
-    except Exception as e:
-        print(f"Error bringing Chrome to front: {e}")
-    return False
+    return focus_manager.activate_app_if_requested("Google Chrome")
 
 
 class TextHandler:
@@ -76,27 +61,40 @@ class TextHandler:
                 print(f"Clipboard error: {e}")
     
     def type_text(self, text, on_display_update=None):
-        """Simulate typing text character by character with human-like randomized speeds and micro-pauses"""
+        """Type text into the currently focused application without stealing focus."""
         if not text:
             return
-        
-        # Bring Google Chrome to the front and pause 1s for focus
-        bring_chrome_to_front()
-        
+
+        if not permission_manager.check_accessibility_permission(prompt=False):
+            print("[Permission] macOS Accessibility permission is required to type.")
+            return
+
+        elem_info = focus_manager.get_focused_element_info()
+        if elem_info.get("is_secure"):
+            print("[Safety] Blocked typing into password/secure text field.")
+            return
+
         if on_display_update:
             on_display_update(text)
-        
+
         try:
+            app_info = focus_manager.get_frontmost_app()
+            app_kind = focus_manager.classify_app(app_info)
+            # For IDEs, terminals, or multiline code, use safe clipboard paste
+            if app_kind in ("ide", "terminal") or "\n" in text or len(text) > 150:
+                system_input.paste_text(text, restore_clipboard=not self.copy_to_clipboard)
+                if self.simulate_enter:
+                    system_input.press_return()
+                return
+
             for char in text:
                 if char == '\n':
                     if self.simulate_enter:
-                        self.keyboard_controller.press(Key.enter)
-                        self.keyboard_controller.release(Key.enter)
+                        system_input.press_return()
                 elif char == '\t':
-                    self.keyboard_controller.press(Key.tab)
-                    self.keyboard_controller.release(Key.tab)
+                    system_input.press_tab()
                 else:
-                    self.keyboard_controller.type(char)
+                    system_input.type_unicode_string(char)
                 
                 # Human-like randomized delay between keystrokes
                 delay = random.uniform(0.03, 0.08)

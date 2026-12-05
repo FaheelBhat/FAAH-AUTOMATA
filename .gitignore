@@ -16,7 +16,17 @@ venv.bak/
 .AppleDouble
 .LSOverride
 
+# PyInstaller builds
+build/
+dist/
+*.spec
+
 # App generated
 connect_qr.png
 hotkey_config.json
 
+# Node / Electron & Secrets
+electron/node_modules/
+.env
+*.log
+*.dmg
