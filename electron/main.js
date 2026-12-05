@@ -4,10 +4,17 @@ const fs = require('fs');
 const http = require('http');
 const { spawn, execSync } = require('child_process');
 
+// Prevent duplicate instances bouncing in the Dock
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+
 let mainWindow = null;
 let backendProc = null;
 let serverState = 'stopped'; // 'starting' | 'running' | 'stopped' | 'error'
 let lastError = null;
+let isQuitting = false;
 
 function resolveProjectRoot() {
   const candidates = [
@@ -66,7 +73,7 @@ function killPort5050() {
 }
 
 async function startBackend() {
-  if (backendProc && serverState === 'running') {
+  if (backendProc && (serverState === 'running' || serverState === 'starting')) {
     return { state: serverState, error: null };
   }
 
@@ -81,13 +88,12 @@ async function startBackend() {
   const pythonBin = path.join(projectRoot, 'venv', 'bin', 'python');
   const appScript = path.join(projectRoot, 'app.py');
 
+  const childEnv = { ...process.env, FAAH_ELECTRON: '1', PYTHONUNBUFFERED: '1' };
+  delete childEnv.ELECTRON_RUN_AS_NODE;
+
   backendProc = spawn(pythonBin, [appScript, '--no-browser'], {
     cwd: projectRoot,
-    env: {
-      ...process.env,
-      FAAH_ELECTRON: '1',
-      PYTHONUNBUFFERED: '1',
-    },
+    env: childEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -100,7 +106,7 @@ async function startBackend() {
 
   backendProc.on('exit', () => {
     backendProc = null;
-    if (serverState !== 'stopped') {
+    if (!isQuitting && serverState !== 'stopped') {
       serverState = 'stopped';
       broadcastState();
     }
@@ -118,7 +124,7 @@ async function startBackend() {
   return { state: serverState, error: lastError };
 }
 
-async function stopBackend() {
+function stopBackendSync() {
   serverState = 'stopped';
   lastError = null;
   if (backendProc) {
@@ -127,12 +133,13 @@ async function stopBackend() {
     try {
       proc.kill('SIGTERM');
     } catch (_) {}
-    await new Promise((r) => setTimeout(r, 400));
-    try {
-      if (!proc.killed) proc.kill('SIGKILL');
-    } catch (_) {}
   }
   killPort5050();
+}
+
+async function stopBackend() {
+  stopBackendSync();
+  await new Promise((r) => setTimeout(r, 250));
   broadcastState();
   return { state: serverState, error: null };
 }
@@ -143,9 +150,17 @@ async function restartBackend() {
 }
 
 function createWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+
   mainWindow = new BrowserWindow({
     width: 360,
     height: 490,
+    show: false,
     resizable: false,
     maximizable: false,
     backgroundColor: '#090d14',
@@ -160,25 +175,53 @@ function createWindow() {
 
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-    mainWindow.focus();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
   });
 }
 
-ipcMain.handle('server:start', () => startBackend());
-ipcMain.handle('server:stop', () => stopBackend());
-ipcMain.handle('server:restart', () => restartBackend());
-ipcMain.handle('server:status', () => ({ state: serverState, error: lastError }));
+if (gotSingleInstanceLock) {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    } else {
+      createWindow();
+    }
+  });
 
-app.whenReady().then(async () => {
-  createWindow();
-  await startBackend();
-});
+  ipcMain.handle('server:start', () => startBackend());
+  ipcMain.handle('server:stop', () => stopBackend());
+  ipcMain.handle('server:restart', () => restartBackend());
+  ipcMain.handle('server:status', () => ({ state: serverState, error: lastError }));
 
-app.on('will-quit', async () => {
-  await stopBackend();
-});
+  app.whenReady().then(async () => {
+    createWindow();
+    await startBackend();
+  });
 
-app.on('window-all-closed', () => {
-  app.quit();
-});
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    } else if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+    stopBackendSync();
+  });
+
+  app.on('window-all-closed', () => {
+    app.quit();
+  });
+}

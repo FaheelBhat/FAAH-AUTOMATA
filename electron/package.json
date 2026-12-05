@@ -1,14 +1,58 @@
 {
   "name": "faah-automata",
-  "version": "1.0.0",
+  "version": "1.1.4",
   "description": "Faah Automata Desktop App",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "package-mac": "electron-packager . \"Faah Automata\" --platform=darwin --arch=arm64 --icon=../assets/icon.icns --out=../dist --overwrite --ignore=\"^/dist\""
+    "package-mac": "electron-packager . \"Faah Automata\" --platform=darwin --arch=arm64 --icon=../assets/icon.icns --out=../dist --overwrite --ignore=\"^/dist\"",
+    "dist:mac": "electron-builder --mac dmg"
+  },
+  "build": {
+    "appId": "com.faheelbhat.faah-automata",
+    "productName": "Faah Automata",
+    "directories": {
+      "output": "../dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "package.json"
+    ],
+    "mac": {
+      "icon": "../assets/icon.icns",
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "artifactName": "Faah-Automata.dmg",
+      "title": "Faah Automata",
+      "contents": [
+        {
+          "x": 140,
+          "y": 190
+        },
+        {
+          "x": 400,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
   },
   "devDependencies": {
     "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
     "electron-packager": "^17.1.2"
   }
 }
